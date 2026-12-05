@@ -1,0 +1,18 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "flin-image-mcp"
+version = "0.2.0"
+description = "A local MCP server for OpenAI and Google image generation and editing"
+readme = "README.md"
+requires-python = ">=3.11,<3.15"
+dependencies = ["mcp==1.29.0", "httpx==0.28.1", "pydantic==2.13.4", "Pillow==13.0.0", "python-dotenv==1.2.2"]
+
+[project.scripts]
+flin-image-mcp = "flin_image_mcp.server:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+

@@ -1,0 +1,13 @@
+.git/
+.venv/
+build/
+dist/
+**/__pycache__/
+**/*.pyc
+**/*.egg-info/
+.env
+*.mcpb
+*.zip
+install.command
+
+releases/
