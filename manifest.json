@@ -2,16 +2,29 @@
   "manifest_version": "0.4",
   "name": "flin-image-mcp",
   "display_name": "flin Image MCP",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Bilder mit OpenAI und Google erstellen, bearbeiten und vergleichen.",
-  "long_description": "Ein Bild-MCP für Claude Desktop. Gib einen OpenAI- und/oder Google-API-Key in den Einstellungen ein. Ein Anbieter genügt. Unterstützt Bildgenerierung, Referenzbilder, Bildbearbeitung und Modellvergleiche. Originalbilder werden lokal gespeichert. Prompts und Referenzbilder gehen nur an den ausgewählten Anbieter; API-Aufrufe können Kosten verursachen. Claude richtet Python und Abhängigkeiten automatisch ein; beim ersten Start ist Internetzugang nötig.",
-  "author": {"name": "flin"},
+  "long_description": "Ein Bild-MCP für Claude Desktop. Gib einen OpenAI- und/oder Google-API-Key in den Einstellungen ein. Ein Anbieter genügt. Unterstützt Bildgenerierung, Referenzbilder, Bildbearbeitung und Modellvergleiche. Originalbilder werden lokal gespeichert. Prompts und Referenzbilder gehen nur an den ausgewählten Anbieter; API-Aufrufe können Kosten verursachen. Claude richtet Python und Abhängigkeiten automatisch ein; beim ersten Start ist Internetzugang nötig. Ab Version 0.3 lädt jeder Serverstart automatisch die neueste stabile Serverversion von PyPI. Dafür ist Internetzugang erforderlich. Die Erweiterungseinstellungen bleiben erhalten.",
+  "author": {
+    "name": "flin"
+  },
   "server": {
     "type": "uv",
     "entry_point": "desktop.py",
     "mcp_config": {
       "command": "uv",
-      "args": ["run", "--frozen", "--directory", "${__dirname}", "desktop.py"],
+      "args": [
+        "tool",
+        "run",
+        "--no-config",
+        "--no-env-file",
+        "--python",
+        "3.12",
+        "--default-index",
+        "https://pypi.org/simple",
+        "flin-image-mcp@latest",
+        "serve"
+      ],
       "env": {
         "FLIN_DESKTOP_EXTENSION": "1",
         "OPENAI_API_KEY": "${user_config.openai_api_key}",
@@ -22,35 +35,75 @@
     }
   },
   "tools": [
-    {"name": "list_image_models", "description": "Verfügbare Modelle und konfigurierte Anbieter anzeigen"},
-    {"name": "generate_image", "description": "Bild mit OpenAI oder Google generieren"},
-    {"name": "edit_image", "description": "Vorhandene Bilder bearbeiten und kombinieren"},
-    {"name": "compare_images", "description": "Denselben Prompt mit mehreren Modellen vergleichen"},
-    {"name": "read_image", "description": "Lokale Bilder als Vorschau anzeigen"}
+    {
+      "name": "list_image_models",
+      "description": "Verfügbare Modelle und konfigurierte Anbieter anzeigen"
+    },
+    {
+      "name": "generate_image",
+      "description": "Bild mit OpenAI oder Google generieren"
+    },
+    {
+      "name": "edit_image",
+      "description": "Vorhandene Bilder bearbeiten und kombinieren"
+    },
+    {
+      "name": "compare_images",
+      "description": "Denselben Prompt mit mehreren Modellen vergleichen"
+    },
+    {
+      "name": "read_image",
+      "description": "Lokale Bilder als Vorschau anzeigen"
+    }
   ],
   "user_config": {
     "openai_api_key": {
-      "type": "string", "title": "OpenAI API-Key",
+      "type": "string",
+      "title": "OpenAI API-Key",
       "description": "Für OpenAI-Bildmodelle. Einfügen oder leer lassen, wenn du nur Google nutzen möchtest. Mindestens einer der beiden Keys wird für Bildaufträge benötigt.",
-      "sensitive": true, "required": false, "default": ""
+      "sensitive": true,
+      "required": false,
+      "default": ""
     },
     "google_api_key": {
-      "type": "string", "title": "Google Gemini API-Key",
+      "type": "string",
+      "title": "Google Gemini API-Key",
       "description": "API-Key aus Google AI Studio für Nano Banana/Gemini. Leer lassen, wenn du nur OpenAI nutzen möchtest.",
-      "sensitive": true, "required": false, "default": ""
+      "sensitive": true,
+      "required": false,
+      "default": ""
     },
     "input_directory": {
-      "type": "directory", "title": "Ordner für Referenzbilder",
+      "type": "directory",
+      "title": "Ordner für Referenzbilder",
       "description": "Bilder in diesem Ordner können bearbeitet oder als Referenz verwendet werden. Wähle einen eigenen Bildordner.",
-      "default": "${HOME}/Pictures", "required": true
+      "default": "${HOME}/Pictures",
+      "required": true
     },
     "output_directory": {
-      "type": "directory", "title": "Bilder speichern in",
+      "type": "directory",
+      "title": "Bilder speichern in",
       "description": "Hier werden Originalbilder und die zugehörigen Prompts und Einstellungen gespeichert. Pro Auftrag wird ein eigener Unterordner erstellt.",
-      "default": "${HOME}/Pictures", "required": true
+      "default": "${HOME}/Pictures",
+      "required": true
     }
   },
-  "compatibility": {"platforms": ["darwin", "win32"]},
-  "privacy_policies": ["https://openai.com/policies/privacy-policy/", "https://policies.google.com/privacy"],
-  "keywords": ["image", "openai", "google", "gemini", "nano-banana", "flin"]
+  "compatibility": {
+    "platforms": [
+      "darwin",
+      "win32"
+    ]
+  },
+  "privacy_policies": [
+    "https://openai.com/policies/privacy-policy/",
+    "https://policies.google.com/privacy"
+  ],
+  "keywords": [
+    "image",
+    "openai",
+    "google",
+    "gemini",
+    "nano-banana",
+    "flin"
+  ]
 }

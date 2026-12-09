@@ -11,3 +11,8 @@ dist/
 install.command
 
 releases/
+
+.github/
+scripts/
+tests/
+bundle/

@@ -39,6 +39,7 @@ class DesktopConfigurationTests(unittest.TestCase):
         self.assertEqual(settings.keys, {"openai": "test-key", "google": ""})
         self.assertEqual(settings.output, (Path.home() / "Pictures/flin-image-mcp/output").resolve())
         self.assertTrue(settings.defaults["openai"].startswith("gpt-image-"))
+        self.assertEqual(settings.defaults["google"], "gemini-nano-banana-3")
 
 
 if __name__ == "__main__":

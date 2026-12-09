@@ -1,0 +1,110 @@
+name: Test and release
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: '0.13.13'
+          python-version: '3.12'
+      - run: uv sync --frozen
+      - run: uv run --frozen python -m unittest discover -s tests -v
+
+  build:
+    needs: test
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.metadata.outputs.version }}
+      published: ${{ steps.metadata.outputs.published }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: '0.13.13'
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - id: metadata
+        run: uv run --frozen python scripts/release_metadata.py --check-pypi
+      - run: uv build --no-sources
+      - run: uvx twine check --strict dist/*
+      - run: npx --yes @anthropic-ai/mcpb@2.1.2 validate manifest.json
+      - name: Build desktop installer
+        env:
+          VERSION: ${{ steps.metadata.outputs.version }}
+        run: |
+          mkdir -p bundle
+          npx --yes @anthropic-ai/mcpb@2.1.2 pack . "bundle/flin-image-mcp-v${VERSION}.mcpb"
+      - name: Verify packaged server through installer command
+        env:
+          VERSION: ${{ steps.metadata.outputs.version }}
+        run: uv run --frozen python scripts/smoke_installer.py "bundle/flin-image-mcp-v${VERSION}.mcpb" --wheel "dist/flin_image_mcp-${VERSION}-py3-none-any.whl"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: python-distributions
+          path: dist/*
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-installer
+          path: bundle/*.mcpb
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && needs.build.outputs.published != 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: python-distributions
+          path: dist/
+      - name: Publish to PyPI with the configured Trusted Publisher
+        uses: pypa/gh-action-pypi-publish@release/v1
+
+  release:
+    needs: [build, publish]
+    if: always() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && needs.build.result == 'success' && (needs.publish.result == 'success' || needs.build.outputs.published == 'true')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: python-distributions
+          path: dist/
+      - uses: actions/download-artifact@v4
+        with:
+          name: desktop-installer
+          path: bundle/
+      - name: Create version tag and GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          if ! gh release view "v${VERSION}" > /dev/null 2>&1; then
+            gh release create "v${VERSION}" --target "$GITHUB_SHA" --title "flin Image MCP ${VERSION}" --notes-file CHANGELOG.md dist/* bundle/*.mcpb
+          fi

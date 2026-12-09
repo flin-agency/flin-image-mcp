@@ -17,15 +17,16 @@ import httpx
 from PIL import Image
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-CATALOG_DATE = "2026-12-04"
+CATALOG_DATE = "2026-12-09"
 CATALOG = {
     "openai": ["gpt-image-2.6-sunburst", "gpt-image-2.6-flare", "gpt-image-2.5-sunburst", "gpt-image-2.5-flare"],
-    "google": ["gemini-nano-banana-2.1", "gemini-3-pro-image", "gemini-3.1-flash-image", "gemini-3.1-flash-lite-image"],
+    "google": ["gemini-nano-banana-3", "gemini-nano-banana-2.1", "gemini-3-pro-image", "gemini-3.1-flash-image", "gemini-3.1-flash-lite-image"],
 }
 MIME_EXT = {"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp"}
 MAX_IMAGE = 15 * 1024 * 1024
-MAX_RESPONSE = 96 * 1024 * 1024
-Image.MAX_IMAGE_PIXELS = 40_000_000
+MAX_OUTPUT_IMAGE = 128 * 1024 * 1024
+MAX_RESPONSE = 192 * 1024 * 1024
+Image.MAX_IMAGE_PIXELS = 70_000_000
 
 
 class ImageError(Exception):
@@ -42,7 +43,7 @@ class ImageRequest(BaseModel):
     quality: Literal["auto", "low", "medium", "high"] = "auto"
     background: Literal["auto", "opaque", "transparent"] = "auto"
     aspect_ratio: Literal["1:1", "2:3", "3:2", "3:4", "4:3", "4:5", "5:4", "9:16", "16:9", "21:9"] | None = None
-    resolution: Literal["1K", "2K", "4K"] | None = None
+    resolution: Literal["1K", "2K", "4K", "8K"] | None = None
 
     @model_validator(mode="after")
     def supported_options(self):
@@ -50,8 +51,8 @@ class ImageRequest(BaseModel):
             raise ValueError("Der Prompt darf nicht leer sein.")
         if self.provider == "openai" and (self.aspect_ratio or self.resolution):
             raise ValueError("OpenAI: size verwenden; aspect_ratio und resolution sind Google-Optionen.")
-        if self.provider == "google" and (self.size != "auto" or self.quality != "auto" or self.background != "auto"):
-            raise ValueError("Google: aspect_ratio/resolution verwenden; size/quality/background werden nicht unterstützt.")
+        if self.provider == "google" and (self.size != "auto" or self.quality != "auto"):
+            raise ValueError("Google: aspect_ratio/resolution verwenden; size/quality werden nicht unterstützt.")
         return self
 
 
@@ -61,7 +62,7 @@ class Settings:
     input_roots: list[Path]
     keys: dict[str, str]
     defaults: dict[str, str]
-    timeout: float = 240
+    timeout: float = 360
 
     @classmethod
     def from_env(cls):
@@ -86,9 +87,9 @@ class Settings:
         return model
 
 
-def inspect_image(data: bytes) -> tuple[str, int, int]:
-    if not data or len(data) > MAX_IMAGE:
-        raise ImageError("Bild ist leer oder grösser als 15 MiB.")
+def inspect_image(data: bytes, max_bytes: int = MAX_IMAGE) -> tuple[str, int, int]:
+    if not data or len(data) > max_bytes:
+        raise ImageError(f"Bild ist leer oder grösser als {max_bytes // (1024 * 1024)} MiB.")
     try:
         with warnings.catch_warnings():
             warnings.simplefilter("error", Image.DecompressionBombWarning)
@@ -105,26 +106,26 @@ def inspect_image(data: bytes) -> tuple[str, int, int]:
         raise ImageError("Ungültiges Bild oder zu grosse Bildabmessungen.") from None
 
 
-def read_reference(path: str, settings: Settings) -> tuple[bytes, str]:
+def read_reference(path: str, settings: Settings, *, max_bytes: int = MAX_IMAGE) -> tuple[bytes, str]:
     resolved = Path(path).expanduser().resolve()
     roots = [*settings.input_roots, settings.output.resolve()]
     if not any(resolved.is_relative_to(root.resolve()) for root in roots):
         raise ImageError("Referenzbild liegt ausserhalb der freigegebenen Bildordner.")
     try:
         with resolved.open("rb") as handle:
-            data = handle.read(MAX_IMAGE + 1)
+            data = handle.read(max_bytes + 1)
     except OSError:
         raise ImageError("Referenzbild kann nicht gelesen werden.") from None
-    mime, _, _ = inspect_image(data)
+    mime, _, _ = inspect_image(data, max_bytes)
     return data, mime
 
 
 def decode_image(encoded: str) -> bytes:
     try:
-        if not isinstance(encoded, str) or len(encoded) > MAX_IMAGE * 4 // 3 + 4:
+        if not isinstance(encoded, str) or len(encoded) > MAX_OUTPUT_IMAGE * 4 // 3 + 4:
             raise ValueError()
         data = base64.b64decode(encoded, validate=True)
-        inspect_image(data)
+        inspect_image(data, MAX_OUTPUT_IMAGE)
         return data
     except (ValueError, binascii.Error, TypeError):
         raise ImageError("Anbieter hat ungültige Bilddaten geliefert.") from None
@@ -173,10 +174,16 @@ class OpenAIProvider:
         return images, result.get("usage", {}), result.get("created")
 
 
+def validate_google_options(request: ImageRequest, model: str, reference_count: int):
+    if model != "gemini-nano-banana-3" and (request.resolution == "8K" or request.background != "auto"):
+        raise ImageError("8K und die background-Option sind bei Google nur für Nano Banana 3 freigegeben.")
+    if model == "gemini-3.1-flash-lite-image" and (reference_count > 1 or request.resolution in {"4K", "8K"}):
+        raise ImageError("Für mehrere Referenzbilder oder 4K bitte Nano Banana 3 oder Pro wählen.")
+
+
 class GoogleProvider:
     async def generate(self, request, model, refs, key, client):
-        if model == "gemini-3.1-flash-lite-image" and (len(refs) > 1 or request.resolution == "4K"):
-            raise ImageError("Für mehrere Referenzbilder oder 4K bitte Nano Banana 2.1 oder Pro wählen.")
+        validate_google_options(request, model, len(refs))
         blocks = [{"type": "text", "text": request.prompt}]
         blocks += [{"type": "image", "mime_type": mime, "data": base64.b64encode(data).decode()} for data, mime in refs]
         response_format = {"type": "image", "mime_type": "image/png"}
@@ -184,6 +191,8 @@ class GoogleProvider:
             response_format["aspect_ratio"] = request.aspect_ratio
         if request.resolution:
             response_format["image_size"] = request.resolution
+        if request.background != "auto":
+            response_format["background"] = request.background
         result = await request_json(client, "https://generativelanguage.googleapis.com/v1beta/interactions",
                                     {"x-goog-api-key": key, "Api-Revision": "2026-05-20"},
                                     json={"model": model, "input": blocks, "response_format": response_format, "store": False})
@@ -211,8 +220,8 @@ class Service:
         model = self.settings.model_for(request)
         if not self.settings.keys.get(request.provider):
             raise ImageError(f"API-Key für {request.provider} fehlt. In Claude Desktop die Einstellungen von flin Image MCP öffnen und den Key eintragen. Bei manueller Installation: flin-image-mcp configure.")
-        if model == "gemini-3.1-flash-lite-image" and (len(request.references) > 1 or request.resolution == "4K"):
-            raise ImageError("Für mehrere Referenzbilder oder 4K bitte Nano Banana 2.1 oder Pro wählen.")
+        if request.provider == "google":
+            validate_google_options(request, model, len(request.references))
         refs = [read_reference(path, self.settings) for path in request.references]
         if sum(len(data) for data, _ in refs) > 25 * 1024 * 1024:
             raise ImageError("Referenzbilder dürfen zusammen höchstens 25 MiB gross sein.")
@@ -232,7 +241,7 @@ class Service:
                     request, model, refs, self.settings.keys[request.provider], client)
             files = []
             for i, data in enumerate(images):
-                mime, width, height = inspect_image(data)
+                mime, width, height = inspect_image(data, MAX_OUTPUT_IMAGE)
                 path = folder / f"image-{i+1}.{MIME_EXT[mime]}"
                 with path.open("xb") as f:
                     f.write(data)
@@ -251,7 +260,7 @@ class Service:
 
 
 def preview(path: str, settings: Settings) -> bytes:
-    data, _ = read_reference(path, settings)
+    data, _ = read_reference(path, settings, max_bytes=MAX_OUTPUT_IMAGE)
     with Image.open(io.BytesIO(data)) as img:
         img.thumbnail((768, 768))
         out = io.BytesIO()

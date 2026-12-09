@@ -1,31 +1,49 @@
-# flin Image MCP · 0.2.0
+# flin Image MCP · 0.3.0
 
 Installierbare Erweiterung für Claude Desktop: Bilder mit OpenAI und Google erzeugen, bearbeiten und Modelle vergleichen.
 
 ## Download
 
-[Claude-Desktop-Installer v0.2.0 herunterladen](releases/flin-image-mcp-v0.2.0.mcpb)
+[Aktuellen Claude-Desktop-Installer herunterladen](https://github.com/flin-agency/flin-image-mcp/releases/latest) · [PyPI](https://pypi.org/project/flin-image-mcp/)
 
 ## Installation in Claude Desktop
 
-1. Die Datei `flin-image-mcp-v0.2.0.mcpb` mit Claude Desktop öffnen und installieren.
+1. Die Datei `flin-image-mcp-v0.3.0.mcpb` mit Claude Desktop öffnen und installieren.
 2. OpenAI- und/oder Google-API-Key in den Erweiterungseinstellungen einfügen.
 3. Bildordner auswählen, speichern und die Erweiterung aktivieren.
 
-Claude richtet Python und Abhängigkeiten automatisch ein. Ein Anbieter genügt. Kein Terminal und keine manuelle JSON-Konfiguration nötig. Internetzugang beim ersten Start erforderlich. Benötigt eine aktuelle Claude-Desktop-Version mit MCPB-0.4-/UV-Unterstützung.
+Claude richtet Python und Abhängigkeiten automatisch ein. Ein Anbieter genügt. Kein Terminal und keine manuelle JSON-Konfiguration nötig. Internetzugang bei jedem Serverstart für die Update-Prüfung erforderlich. Benötigt eine aktuelle Claude-Desktop-Version mit MCPB-0.4-/UV-Unterstützung.
 
 Detaillierte Anleitung und alternativer Weg über die Einstellungen: [INSTALLATION.md](INSTALLATION.md).
 
 In der Desktop-Erweiterung verwaltet Claude die als sensibel markierten API-Keys. Der Server liest keine alte `keys.env` und schreibt selbst keine Schlüsseldatei. Leere Key-Felder deaktivieren den jeweiligen Anbieter. Die bestehende CLI-Einrichtung bleibt optional für Entwickler:innen verfügbar.
 
+## Automatische Updates
+
+Ab Installer **0.3.0** startet Claude den Server über `uv tool run flin-image-mcp@latest`. Bei jedem Serverstart prüft uv PyPI auf die neueste stabile Version und verwendet sie. Ein laufender Bildauftrag wird dadurch nicht unterbrochen; ein Neustart der Erweiterung oder von Claude aktiviert eine neue Serverversion. Internetzugang ist erforderlich; ein Start bei PyPI-/Netzwerkausfällen ist nicht garantiert.
+
+**Bestehende Installationen 0.2.x müssen einmal den neuen Installer installieren.** Danach kommen Server- und Modellkatalog-Updates über PyPI. Neue Einstellungsfelder oder Änderungen am Installer selbst benötigen weiterhin eine neue MCPB-Datei. Die in Claude angezeigte Erweiterungsversion kann deshalb von der laufenden Serverversion abweichen; `list_image_models` zeigt `server_version`.
+
+Optional ohne Installer: `uvx flin-image-mcp@latest` startet den aktuellen Server. `pip install --upgrade flin-image-mcp` aktualisiert eine manuelle Python-Installation einmalig.
+
+### Releases für Maintainer:innen
+
+Der bereits konfigurierte PyPI Trusted Publisher verweist auf `flin-agency/flin-image-mcp` und **`release.yml`**, ohne festgelegtes Environment. Der Workflow nutzt OIDC und benötigt kein dauerhaftes PyPI-Token.
+
+1. Versionsnummer in `pyproject.toml`, `src/flin_image_mcp/__init__.py` und `manifest.json` erhöhen, `uv lock` ausführen und Changelog aktualisieren.
+2. Änderungen nach `main` übernehmen. GitHub testet Linux, macOS und Windows, baut Wheel, Source-Archiv und Installer und prüft die MCP-Kommunikation des gebauten Wheels.
+3. Eine noch nicht publizierte Version wird automatisch auf PyPI veröffentlicht. Anschliessend entsteht ein GitHub-Release mit Versions-Tag und Downloads. Bereits publizierte Versionsnummern werden übersprungen und nicht überschrieben.
+
+Pull Requests führen nur Tests und Builds aus. Ein fehlgeschlagener Lauf lässt sich unter GitHub Actions erneut starten; `workflow_dispatch` steht ebenfalls bereit. Neue Modellversionen müssen weiterhin bewusst integriert und getestet werden; PyPI verteilt die freigegebenen Serverupdates.
+
 ## Modelle
 
-Katalog anhand offizieller Dokumentation geprüft am **4. Dezember 2026**. Die API-Freigabe im eigenen Konto ist separat zu prüfen.
+Katalog anhand offizieller Dokumentation geprüft am **9. Dezember 2026**. Die API-Freigabe im eigenen Konto ist separat zu prüfen.
 
 | Anbieter | Enthaltene Modell-IDs | Standard |
 | --- | --- | --- |
 | OpenAI | `gpt-image-2.6-sunburst`, `gpt-image-2.6-flare`, `gpt-image-2.5-sunburst`, `gpt-image-2.5-flare` | `gpt-image-2.6-sunburst` |
-| Google | `gemini-nano-banana-2.1`, `gemini-3-pro-image`, `gemini-3.1-flash-image`, `gemini-3.1-flash-lite-image` | `gemini-nano-banana-2.1` |
+| Google | `gemini-nano-banana-3`, `gemini-nano-banana-2.1`, `gemini-3-pro-image`, `gemini-3.1-flash-image`, `gemini-3.1-flash-lite-image` | `gemini-nano-banana-3` |
 
 Weitere Modell-IDs derselben Familien können explizit angegeben werden. Der Server installiert oder recherchiert neue Modelle nicht automatisch; er sendet die gewählte ID an den jeweiligen Anbieter. Neue Modelle müssen denselben API-Vertrag unterstützen. Der Katalog ist keine Live-Abfrage der Kontoberechtigungen.
 
@@ -41,9 +59,9 @@ Weitere Modell-IDs derselben Familien können explizit angegeben werden. Der Ser
 
 Beispiele im Chat:
 
-- «Erstelle mit Google Nano Banana 2.1 ein warmes Editorial-Bild eines Zürcher Cafés im Format 16:9 mit 2K.»
+- «Erstelle mit Google Nano Banana 3 ein warmes Editorial-Bild eines Zürcher Cafés im Format 16:9 mit 2K.»
 - «Erstelle mit OpenAI Sunburst ein quadratisches Produktbild mit transparentem Hintergrund.»
-- «Vergleiche OpenAI Flare und Google Nano Banana 2.1 mit demselben Prompt: Schweizer Bergbahn im Abendlicht.»
+- «Vergleiche OpenAI Flare und Google Nano Banana 3 mit demselben Prompt: Schweizer Bergbahn im Abendlicht.»
 - «Bearbeite dieses Bild mit Google: [absoluter Bildpfad]. Verändere nur den Hintergrund.»
 
 Exakte Tool-Aufrufe stehen in `examples/requests.json`. `generate_image` und `edit_image` nehmen ein Objekt namens `request` entgegen. Bei `compare_images` überschreibt `prompt` die Prompts in `selections`.
@@ -56,7 +74,7 @@ Standard-Ausgabeordner: `~/Pictures/flin-image-mcp/output`.
 
 Referenzbilder zuerst in den Eingabeordner kopieren. Eigene Ausgabebilder sind ebenfalls als Referenz erlaubt. Ein im Chat hochgeladenes Bild ist nicht automatisch auf dem Computer des MCP-Servers verfügbar.
 
-Unterstützt werden PNG, JPEG und WebP, maximal 15 MiB pro Bild, insgesamt 25 MiB und 8 Referenzen pro Auftrag. Der Lite-Adapter beschränkt sich auf eine Referenz und unterstützt hier kein 4K. Der Server prüft Dateiinhalte und aufgelöste Pfade inklusive Symlinks.
+Unterstützt werden PNG, JPEG und WebP, für Referenzuploads maximal 15 MiB pro Bild, insgesamt 25 MiB und 8 Referenzen pro Auftrag. Ausgabebilder und lokale Vorschauen dürfen bis zu 128 MiB und 70 Megapixel gross sein; API-Antworten sind auf 192 MiB begrenzt. Grössere Ausgaben müssen vor der Wiederverwendung als Referenz verkleinert werden. Der Lite-Adapter beschränkt sich auf eine Referenz und unterstützt hier kein 4K. Der Server prüft Dateiinhalte und aufgelöste Pfade inklusive Symlinks.
 
 Jeder Auftrag erhält einen eindeutigen Unterordner. Er enthält Originalbilder und `metadata.json` mit Prompt, Modell, Einstellungen und gemeldeter API-Nutzung. Die Vorschau ist auf 768 Pixel Kantenlänge begrenzt; das Original bleibt unverändert. API-Nutzungsdaten sind keine berechnete CHF-Kostenangabe. Google kann auf einen Auftrag mehrere Bilder liefern.
 
@@ -80,11 +98,12 @@ Umgebungsvariablen haben Vorrang. Optionale Variablen können auch in der genann
 
 ## API-Verhalten und Grenzen
 
-- OpenAI: Image API, Generations als JSON, Edits als Multipart. Optionen: `size`, `quality`, `background`. Rasterausgabe; SVG/GIF und Masken sind in Version 0.2.0 nicht implementiert.
-- Google: Gemini Interactions API mit Revision `2026-05-20`, `store=false`. Optionen: `aspect_ratio`, `resolution`. Ausgabe ausschliesslich aus finalen `model_output`-Blöcken. Google-Cloud-Vertex-AI-Authentifizierung ist nicht enthalten.
+- OpenAI: Image API, Generations als JSON, Edits als Multipart. Optionen: `size`, `quality`, `background`. Rasterausgabe; SVG/GIF und Masken sind in Version 0.3.0 nicht implementiert.
+- Spezielle Nano-Banana-3-Aufgaben wie Layer-Zerlegung, SVG und direktes Upscaling sind noch nicht als eigene Optionen implementiert.
+- Google: Gemini Interactions API mit Revision `2026-05-20`, `store=false`. Optionen: `aspect_ratio`, `resolution`; Nano Banana 3 zusätzlich `8K` und `background` (`auto`, `opaque`, `transparent`). Ausgabe ausschliesslich aus finalen `model_output`-Blöcken. Google-Cloud-Vertex-AI-Authentifizierung ist nicht enthalten.
 - Anbieterfremde Optionen werden abgewiesen, damit keine gewünschte Einstellung stillschweigend verloren geht.
 - Keine automatische Anbieterumschaltung, keine automatischen kostenpflichtigen Wiederholungen. Bei Zeitüberschreitungen kann bereits ein Auftrag beim Anbieter laufen.
-- Pro API-Anfrage gilt ein Netzwerkzeitlimit von 240 Sekunden. Falls der Client eine Einstellung dafür bietet, das Tool-Zeitlimit auf mindestens 300 Sekunden setzen; für vier Vergleiche entsprechend länger.
+- Pro API-Anfrage gilt ein Netzwerkzeitlimit von 360 Sekunden. Falls der Client eine Einstellung dafür bietet, das Tool-Zeitlimit auf mindestens 420 Sekunden setzen; für vier Vergleiche entsprechend länger.
 - Vergleiche laufen nacheinander und behalten erfolgreiche Teilresultate. Fehlende Keys und unzulässige Dateien werden vor dem ersten Auftrag geprüft.
 - Lokaler stdio-Transport. Kein öffentlich erreichbarer HTTP-Server und keine direkte Remote-MCP-Installation in ChatGPT in dieser Version.
 - Prompts und ausgewählte Bilder werden an den ausdrücklich gewählten Anbieter übertragen. Lokale Metadaten enthalten den Prompt. `store=false` deaktiviert Googles Gesprächsspeicherung; es ist keine Zusicherung vollständiger Datenlöschung beim Anbieter.
@@ -95,7 +114,7 @@ Umgebungsvariablen haben Vorrang. Optionale Variablen können auch in der genann
 PYTHONPATH=src python -m unittest discover -s tests -v
 ```
 
-Getestet unter Python 3.12: 16 automatisierte Tests mit simulierten HTTP-Antworten, einschliesslich echtem MCP-stdio-Handshake, Tool-Schemata, Generierung, Multipart-Bearbeitung, Google-Referenzen, Teilfehlern beim Vergleich, Schlüsselprüfung, Datei-/Symlink-Grenzen, Bildvalidierung und Fehlern ohne automatische Wiederholung.
+Prüfsuite unter Python 3.12: 20 automatisierte Tests mit simulierten HTTP-Antworten, einschliesslich echtem MCP-stdio-Handshake, Tool-Schemata, Generierung, Multipart-Bearbeitung, Google-Referenzen, Teilfehlern beim Vergleich, Schlüsselprüfung, Datei-/Symlink-Grenzen, Bildvalidierung und Fehlern ohne automatische Wiederholung.
 
 **Noch nicht live mit den Anbietern getestet:** In der Entwicklungsumgebung waren keine API-Keys vorhanden. Nach der Einrichtung zunächst je einen kleinen Bildauftrag senden und Original sowie Metadaten prüfen. Modellzugriff, aktuelle Anbieterlimits und Bildqualität werden erst dabei bestätigt.
 
@@ -117,7 +136,9 @@ Die Quellen dokumentieren APIs und Modelle. Ihre Verfügbarkeit im persönlichen
 - `manifest.json` und `desktop.py`: Claude-Desktop-Erweiterung.
 - `pyproject.toml` und `uv.lock`: Python-Paket und feste Abhängigkeiten.
 - `examples/`: Beispielaufrufe.
-- `releases/`: installierbare MCPB-Dateien.
+- `.github/workflows/release.yml`: Tests, PyPI-Veröffentlichung und GitHub-Release.
+- `scripts/`: Release-Prüfung und Test des entpackten Installers.
+- `releases/`: früherer Installer 0.2.0 (ohne automatische Updates).
 - `INSTALLATION.md`: Einrichtung für Anwender:innen.
 
-Für Entwickler:innen: `uv sync --frozen`, anschliessend `uv run python -m unittest discover -s tests -v`. Den Installer mit `npx @anthropic-ai/mcpb@2.1.2 pack . releases/flin-image-mcp-v0.2.0.mcpb` bauen.
+Für Entwickler:innen: `uv sync --frozen`, anschliessend `uv run python -m unittest discover -s tests -v`. Den Installer mit `npx @anthropic-ai/mcpb@2.1.2 pack . bundle/flin-image-mcp-v0.3.0.mcpb` bauen. Neue Installer liegen als GitHub-Release-Assets vor; `releases/` enthält den bisherigen Installer 0.2.0.

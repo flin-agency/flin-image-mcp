@@ -2,12 +2,12 @@
 
 ## Installation
 
-1. `flin-image-mcp-v0.2.0.mcpb` herunterladen und mit Claude Desktop öffnen.
+1. [Aktuellen Installer](https://github.com/flin-agency/flin-image-mcp/releases/latest) herunterladen und mit Claude Desktop öffnen.
 2. Auf **Installieren** klicken.
 3. Deinen **OpenAI API-Key** und/oder **Google Gemini API-Key** einfügen. Ein Key genügt.
 4. Ordner für Referenzbilder und fertige Bilder auswählen, dann speichern und aktivieren.
 
-Claude Desktop richtet die benötigte Python-Umgebung und Abhängigkeiten beim ersten Start automatisch ein. Dafür brauchst du Internetzugang. Es sind keine Terminalbefehle und keine manuelle Konfigurationsdatei nötig.
+Claude Desktop richtet die benötigte Python-Umgebung und Abhängigkeiten beim ersten Start automatisch ein. Bei jedem Serverstart prüft uv PyPI auf die neueste stabile Serverversion. Dafür brauchst du Internetzugang. Es sind keine Terminalbefehle und keine manuelle Konfigurationsdatei nötig.
 
 Falls Doppelklick die Datei nicht öffnet: **Claude Desktop → Einstellungen → Desktop-App → Erweiterungen verwalten → Erweiterte Einstellungen → Erweiterung installieren** und die `.mcpb`-Datei auswählen. In älteren Oberflächen heisst der Bereich direkt **Erweiterungen**. Verwende eine aktuelle Claude-Desktop-Version mit MCPB-0.4-/UV-Unterstützung.
 
@@ -26,7 +26,7 @@ Frage Claude: «Zeige mir die Modelle von flin Image MCP.»
 
 Anschliessend zum Beispiel:
 
-«Erstelle mit Google ein quadratisches Bild eines Zürcher Cafés im warmen Morgenlicht.»
+«Erstelle mit Google Nano Banana 3 ein quadratisches Bild eines Zürcher Cafés im warmen Morgenlicht.»
 
 Oder:
 
@@ -38,4 +38,6 @@ Für Bearbeitungen: Lege das Bild in den gewählten Referenzordner und nenne Cla
 
 Das Paket wird anhand des offiziellen MCPB-Manifests validiert. Serverstart und MCP-Kommunikation werden aus dem entpackten Paket mit einer frisch installierten Python-Umgebung getestet. Ein visueller Installationsdurchlauf auf deinem Mac sowie echte Bildaufträge benötigen Claude Desktop und deine API-Keys und wurden hier nicht ausgeführt.
 
-Das ist eine privat bereitgestellte Erweiterung, kein Eintrag im offiziellen Claude-Verzeichnis. Updates werden als neue `.mcpb`-Datei installiert.
+Das ist eine privat bereitgestellte Erweiterung, kein Eintrag im offiziellen Claude-Verzeichnis. Serverupdates werden ab Version 0.3.0 automatisch beim nächsten Start der Erweiterung von PyPI geladen. Bestehende Installationen 0.2.x benötigen einmal den neuen Installer. Updates an den Einstellungsfeldern oder am Installer selbst benötigen weiterhin eine neue `.mcpb`-Datei. Ein laufender Auftrag wird nicht unterbrochen. Bei fehlendem Internetzugang kann der Start scheitern.
+
+Die tatsächlich laufende Version steht in `server_version`, wenn du Claude nach den verfügbaren Modellen fragst. Die in Claude angezeigte Installer-Version bleibt davon unabhängig.

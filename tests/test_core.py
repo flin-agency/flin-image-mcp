@@ -14,7 +14,7 @@ from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 from pydantic import ValidationError
 
-from flin_image_mcp.core import ImageError, ImageRequest, Service, Settings, read_reference
+from flin_image_mcp.core import ImageError, ImageRequest, Service, Settings, read_reference, preview, decode_image
 from flin_image_mcp.server import create_server
 
 
@@ -88,6 +88,59 @@ class ServiceTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaisesRegex(ImageError, "API-Key"):
             await self.service(self.success).run(ImageRequest(provider="google", prompt="Alps"))
         self.assertFalse(self.calls)
+
+    async def test_nano_banana_3_8k_output_and_preview(self):
+        out = io.BytesIO()
+        with Image.new("L", (8192, 8192), 100) as img:
+            img.save(out, "PNG")
+        encoded = base64.b64encode(out.getvalue()).decode()
+        service = self.service(lambda r: httpx.Response(200, json={"steps": [
+            {"type": "model_output", "content": [{"type": "image", "data": encoded}]}]}))
+        result = await service.run(ImageRequest(provider="google", model="gemini-nano-banana-3", prompt="Alps", resolution="8K"))
+        self.assertEqual(json.loads(self.calls[0].content)["response_format"]["image_size"], "8K")
+        self.assertEqual(result["images"][0]["width"], 8192)
+        with Image.open(io.BytesIO(preview(result["images"][0]["path"], self.settings))) as img:
+            self.assertEqual(img.size, (768, 768))
+
+    async def test_nano_banana_3_transparent_edit_preserves_alpha(self):
+        out = io.BytesIO()
+        with Image.new("RGBA", (32, 24), (128, 0, 255, 70)) as img:
+            img.save(out, "PNG")
+        data = out.getvalue()
+        service = self.service(lambda r: httpx.Response(200, json={"steps": [
+            {"type": "model_output", "content": [{"type": "image", "data": base64.b64encode(data).decode()}]}]}))
+        result = await service.run(ImageRequest(provider="google", model="gemini-nano-banana-3", prompt="Isolate", background="transparent", references=[str(self.image)]))
+        payload = json.loads(self.calls[0].content)
+        self.assertEqual(payload["model"], "gemini-nano-banana-3")
+        self.assertEqual(payload["response_format"]["background"], "transparent")
+        self.assertEqual(payload["response_format"]["mime_type"], "image/png")
+        self.assertEqual(payload["input"][1]["type"], "image")
+        self.assertEqual(Path(result["images"][0]["path"]).read_bytes(), data)
+        with Image.open(io.BytesIO(preview(result["images"][0]["path"], self.settings))) as img:
+            self.assertEqual(img.getchannel("A").getextrema(), (70, 70))
+
+    async def test_nano_banana_options_rejected_before_any_comparison_spend(self):
+        server = create_server(self.settings, self.service(self.success))
+        for model in ["gemini-nano-banana-2.1", "gemini-3-pro-image", "gemini-3.1-flash-lite-image"]:
+            for options in [{"resolution": "8K"}, {"background": "transparent"}]:
+                result = await server.call_tool("compare_images", {"prompt": "Alps", "selections": [
+                    {"provider": "openai", "prompt": "x"},
+                    {"provider": "google", "model": model, "prompt": "x", **options}]})
+                self.assertTrue(result.isError)
+        self.assertFalse(self.calls)
+
+    async def test_large_outputs_allowed_but_reference_upload_stays_bounded(self):
+        out = io.BytesIO()
+        with Image.frombytes("RGB", (2304, 2304), os.urandom(2304 * 2304 * 3)) as img:
+            img.save(out, "PNG", compress_level=0)
+        data = out.getvalue()
+        self.assertGreater(len(data), 15 * 1024 * 1024)
+        self.assertEqual(decode_image(base64.b64encode(data).decode()), data)
+        self.image.write_bytes(data)
+        with self.assertRaisesRegex(ImageError, "15 MiB"):
+            read_reference(str(self.image), self.settings)
+        with Image.open(io.BytesIO(preview(str(self.image), self.settings))) as img:
+            self.assertEqual(img.size, (768, 768))
 
     async def test_http_failure_redacted_no_retry(self):
         for code in [401, 403, 404, 429, 500, 302]:

@@ -13,6 +13,7 @@ from dotenv import load_dotenv, set_key
 from mcp.server.fastmcp import FastMCP
 from mcp.types import CallToolResult, ImageContent, TextContent, ToolAnnotations
 
+from . import __version__
 from .core import CATALOG, CATALOG_DATE, ImageError, ImageRequest, Service, Settings, preview
 
 CONFIG_FILE = Path.home() / ".config" / "flin-image-mcp" / "keys.env"
@@ -42,7 +43,7 @@ def create_server(settings: Settings | None = None, service: Service | None = No
         "Choose a provider explicitly; never silently switch providers after failure. "
         "Images and prompts are sent to the selected provider. Reference files must be in the configured input folders. "
         "Use read_image to review outputs. Original files are local to the MCP server machine. "
-        "After timeout, do not retry automatically. Set client tool timeout to at least 300 seconds."))
+        "After timeout, do not retry automatically. Set client tool timeout to at least 420 seconds."))
     local_read = ToolAnnotations(readOnlyHint=True, openWorldHint=False)
     generation = ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=True)
     # Serialize provider work to keep accidental concurrent client requests bounded.
@@ -51,19 +52,20 @@ def create_server(settings: Settings | None = None, service: Service | None = No
     @server.tool(annotations=local_read)
     def list_image_models() -> dict:
         """List bundled model IDs, provider configuration and supported options. Does not check account access online."""
-        return {"catalog_checked": CATALOG_DATE, "live_access_checked": False,
+        return {"server_version": __version__, "catalog_checked": CATALOG_DATE, "live_access_checked": False,
                 "providers": {p: {"key_configured": bool(settings.keys.get(p)), "default": settings.defaults[p], "models": ids}
                               for p, ids in CATALOG.items()},
                 "options": {"openai": {"size": ["auto", "1024x1024", "1536x1024", "1024x1536"],
                                         "quality": ["auto", "low", "medium", "high"], "background": ["auto", "opaque", "transparent"]},
                             "google": {"aspect_ratio": ["1:1", "2:3", "3:2", "3:4", "4:3", "4:5", "5:4", "9:16", "16:9", "21:9"],
-                                       "resolution": ["1K", "2K", "4K"], "lite_limit": "one reference; no 4K in this adapter"}},
+                                       "resolution": ["1K", "2K", "4K", "8K"],
+                                       "nano_banana_3_only": {"resolution": ["8K"], "background": ["auto", "opaque", "transparent"]}, "lite_limit": "one reference; no 4K in this adapter"}},
                 "input_directories": [str(p) for p in settings.input_roots], "output_directory": str(settings.output),
                 "note": "Explicit new model IDs are accepted, but API compatibility and account access are not guaranteed. One provider request per generation."}
 
     @server.tool(annotations=generation)
     async def generate_image(request: ImageRequest) -> CallToolResult:
-        """Generate one image request. With references, uses image editing. OpenAI: size/quality/background. Google: aspect_ratio/resolution."""
+        """Generate one image request. With references, uses image editing. OpenAI: size/quality/background. Google: aspect_ratio/resolution; Nano Banana 3 also supports 8K and background."""
         try:
             async with semaphore:
                 return result_content(await service.run(request), settings)
@@ -139,7 +141,7 @@ def main():
         print(json.dumps({"mcpServers": {"flin-image": {"command": sys.executable, "args": ["-m", "flin_image_mcp"]}}}, indent=2))
     elif args.command == "status":
         settings = Settings.from_env()
-        print(json.dumps({"keys_configured": {p: bool(k) for p, k in settings.keys.items()},
+        print(json.dumps({"server_version": __version__, "keys_configured": {p: bool(k) for p, k in settings.keys.items()},
                           "models": settings.defaults, "input_directories": [str(p) for p in settings.input_roots],
                           "output_directory": str(settings.output), "live_api_test": False}, indent=2))
     else:

@@ -11,3 +11,5 @@ build/
 keys.env
 /*.zip
 /*.mcpb
+
+bundle/
