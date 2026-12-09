@@ -14,7 +14,7 @@ from mcp.server.fastmcp import FastMCP
 from mcp.types import CallToolResult, ImageContent, TextContent, ToolAnnotations
 
 from . import __version__
-from .core import CATALOG, CATALOG_DATE, ImageError, ImageRequest, Service, Settings, preview
+from .core import CATALOG, CATALOG_DATE, ImageError, ImageRequest, Service, Settings, preview, list_folders, list_images
 
 CONFIG_FILE = Path.home() / ".config" / "flin-image-mcp" / "keys.env"
 
@@ -42,6 +42,8 @@ def create_server(settings: Settings | None = None, service: Service | None = No
         "Provider requests incur costs. compare_images sends one request per selection. "
         "Choose a provider explicitly; never silently switch providers after failure. "
         "Images and prompts are sent to the selected provider. Reference files must be in the configured input folders. "
+        "Use list_image_folders and list_reference_images to find folders and images by name; do not guess paths. "
+        "Set request.output_directory to choose an allowed destination or a subfolder. "
         "Use read_image to review outputs. Original files are local to the MCP server machine. "
         "After timeout, do not retry automatically. Set client tool timeout to at least 420 seconds."))
     local_read = ToolAnnotations(readOnlyHint=True, openWorldHint=False)
@@ -61,7 +63,22 @@ def create_server(settings: Settings | None = None, service: Service | None = No
                                        "resolution": ["1K", "2K", "4K", "8K"],
                                        "nano_banana_3_only": {"resolution": ["8K"], "background": ["auto", "opaque", "transparent"]}, "lite_limit": "one reference; no 4K in this adapter"}},
                 "input_directories": [str(p) for p in settings.input_roots], "output_directory": str(settings.output),
+                "output_directories": [str(p) for p in settings.allowed_outputs],
                 "note": "Explicit new model IDs are accepted, but API compatibility and account access are not guaranteed. One provider request per generation."}
+
+    @server.tool(annotations=local_read)
+    def list_image_folders() -> dict:
+        """List configured reference and output folders, their names and local availability. No provider request."""
+        return list_folders(settings)
+
+    @server.tool(annotations=local_read)
+    def list_reference_images(directory: str | None = None, offset: int = 0, limit: int = 100) -> CallToolResult:
+        """Browse one allowed folder: image filenames and subfolders, with pagination. Use returned paths for read_image/edit_image. No uploads or API costs."""
+        try:
+            result = list_images(directory, settings, offset, limit)
+            return CallToolResult(content=[TextContent(type="text", text=json.dumps(result, ensure_ascii=False))], structuredContent=result)
+        except ImageError as exc:
+            return error_result(exc)
 
     @server.tool(annotations=generation)
     async def generate_image(request: ImageRequest) -> CallToolResult:
@@ -132,6 +149,8 @@ def configure():
 def main():
     parser = argparse.ArgumentParser(description="flin image MCP – OpenAI und Google")
     parser.add_argument("command", nargs="?", choices=["serve", "configure", "desktop-config", "status"], default="serve")
+    parser.add_argument("--input-directories", nargs="*", default=[], help="Additional allowed reference folders (one argument per path)")
+    parser.add_argument("--output-directories", nargs="*", default=[], help="Additional allowed output folders (one argument per path)")
     args = parser.parse_args()
     if os.getenv("FLIN_DESKTOP_EXTENSION") != "1":
         load_dotenv(CONFIG_FILE, override=False)
@@ -140,15 +159,15 @@ def main():
     elif args.command == "desktop-config":
         print(json.dumps({"mcpServers": {"flin-image": {"command": sys.executable, "args": ["-m", "flin_image_mcp"]}}}, indent=2))
     elif args.command == "status":
-        settings = Settings.from_env()
+        settings = Settings.from_env(extra_inputs=args.input_directories, extra_outputs=args.output_directories)
         print(json.dumps({"server_version": __version__, "keys_configured": {p: bool(k) for p, k in settings.keys.items()},
                           "models": settings.defaults, "input_directories": [str(p) for p in settings.input_roots],
-                          "output_directory": str(settings.output), "live_api_test": False}, indent=2))
+                          "output_directory": str(settings.output), "output_directories": [str(p) for p in settings.allowed_outputs], "live_api_test": False}, indent=2))
     else:
         # SDK and HTTP messages never belong on stdout: it carries MCP JSON-RPC.
         logging.basicConfig(level=logging.WARNING, stream=sys.stderr)
         logging.getLogger("httpx").setLevel(logging.WARNING)
-        create_server().run(transport="stdio")
+        create_server(Settings.from_env(extra_inputs=args.input_directories, extra_outputs=args.output_directories)).run(transport="stdio")
 
 
 if __name__ == "__main__":

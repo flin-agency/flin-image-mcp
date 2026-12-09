@@ -220,7 +220,7 @@ class ServiceTests(unittest.IsolatedAsyncioTestCase):
                 initialized = await client.initialize()
                 self.assertEqual(initialized.serverInfo.name, "flin-image-mcp")
                 listed = await client.list_tools()
-                self.assertEqual(len(listed.tools), 5)
+                self.assertEqual(len(listed.tools), 7)
                 result = await client.call_tool("list_image_models", {})
                 self.assertFalse(result.isError)
                 self.assertNotIn("fake-secret", result.model_dump_json())

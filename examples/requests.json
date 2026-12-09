@@ -1,20 +1,57 @@
 {
   "openai": {
     "tool": "generate_image",
-    "arguments": {"request": {"provider": "openai", "model": "gpt-image-2.6-sunburst", "prompt": "Fotorealistisches Editorial eines Zürcher Cafés im warmen Morgenlicht.", "size": "1536x1024", "quality": "high"}}
+    "arguments": {
+      "request": {
+        "provider": "openai",
+        "model": "gpt-image-2.6-sunburst",
+        "prompt": "Fotorealistisches Editorial eines Zürcher Cafés im warmen Morgenlicht.",
+        "size": "1536x1024",
+        "quality": "high"
+      }
+    }
   },
   "google": {
     "tool": "generate_image",
-    "arguments": {"request": {"provider": "google", "model": "gemini-nano-banana-3", "prompt": "Fotorealistisches Editorial eines Zürcher Cafés im warmen Morgenlicht.", "aspect_ratio": "16:9", "resolution": "2K"}}
+    "arguments": {
+      "request": {
+        "provider": "google",
+        "model": "gemini-nano-banana-3",
+        "prompt": "Fotorealistisches Editorial eines Zürcher Cafés im warmen Morgenlicht.",
+        "aspect_ratio": "16:9",
+        "resolution": "2K",
+        "output_directory": "LinkedIn/Dezember"
+      }
+    }
   },
   "comparison": {
     "tool": "compare_images",
     "arguments": {
       "prompt": "Eine moderne Schweizer Bergbahn im Abendlicht, Editorial-Fotografie.",
       "selections": [
-        {"provider": "openai", "model": "gpt-image-2.6-flare", "prompt": "Wird durch gemeinsamen Prompt ersetzt", "size": "1536x1024"},
-        {"provider": "google", "model": "gemini-nano-banana-3", "prompt": "Wird durch gemeinsamen Prompt ersetzt", "aspect_ratio": "3:2"}
+        {
+          "provider": "openai",
+          "model": "gpt-image-2.6-flare",
+          "prompt": "Wird durch gemeinsamen Prompt ersetzt",
+          "size": "1536x1024"
+        },
+        {
+          "provider": "google",
+          "model": "gemini-nano-banana-3",
+          "prompt": "Wird durch gemeinsamen Prompt ersetzt",
+          "aspect_ratio": "3:2"
+        }
       ]
+    }
+  },
+  "folders": {
+    "tool": "list_image_folders",
+    "arguments": {}
+  },
+  "browse": {
+    "tool": "list_reference_images",
+    "arguments": {
+      "limit": 50
     }
   }
 }

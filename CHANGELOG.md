@@ -1,3 +1,12 @@
+# Version 0.4.0
+
+- Mehrfachauswahl für zusätzliche Referenz- und Ausgabeordner in Claude Desktop.
+- Neue Werkzeuge `list_image_folders` und `list_reference_images`: Ordner und Bilder direkt im Chat finden, ohne API-Kosten.
+- Speicherziel pro Bildauftrag über `output_directory`, inklusive Unterordnern und Modellvergleichen.
+- Robuste Pfadübergabe für OneDrive, Leerzeichen, Umlaute und Klammern; bessere Hinweise für nicht lokal verfügbare Dateien.
+- Freigabegrenzen und Symlinks werden geprüft; Schreibprüfung vor kostenpflichtigen Anbieteraufrufen.
+- 27 automatisierte Tests. Für die neuen Einstellungsfelder einmal den Installer 0.4.0 installieren; danach weiterhin automatische Serverupdates über PyPI.
+
 # Version 0.3.0
 
 - Nano Banana 3 (`gemini-nano-banana-3`) als Google-Standardmodell für Generierung und Bearbeitung.

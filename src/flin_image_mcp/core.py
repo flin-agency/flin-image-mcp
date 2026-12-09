@@ -8,7 +8,7 @@ import os
 import re
 import uuid
 import warnings
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Literal
@@ -39,6 +39,8 @@ class ImageRequest(BaseModel):
     provider: Literal["openai", "google"]
     model: str | None = Field(default=None, pattern=r"^[A-Za-z0-9._-]{1,100}$")
     references: list[str] = Field(default_factory=list, max_length=8)
+    output_directory: str | None = Field(default=None, min_length=1, max_length=4096,
+                                        description="Optional output folder within a configured output root. Relative paths use the default output folder.")
     size: Literal["auto", "1024x1024", "1536x1024", "1024x1536"] = "auto"
     quality: Literal["auto", "low", "medium", "high"] = "auto"
     background: Literal["auto", "opaque", "transparent"] = "auto"
@@ -63,9 +65,10 @@ class Settings:
     keys: dict[str, str]
     defaults: dict[str, str]
     timeout: float = 360
+    output_roots: list[Path] = field(default_factory=list)
 
     @classmethod
-    def from_env(cls):
+    def from_env(cls, *, extra_inputs: list[str] | None = None, extra_outputs: list[str] | None = None):
         root = Path.home() / "Pictures" / "flin-image-mcp"
         output = Path(os.getenv("FLIN_IMAGE_OUTPUT_DIR") or str(root / "output")).expanduser().resolve()
         inputs = os.getenv("FLIN_IMAGE_INPUT_DIRS") or str(root / "input")
@@ -73,9 +76,25 @@ class Settings:
         google_key = os.getenv("GEMINI_API_KEY", "")
         if os.getenv("FLIN_DESKTOP_EXTENSION") != "1":
             google_key = google_key or os.getenv("GOOGLE_API_KEY", "")
-        return cls(output, [Path(p).expanduser().resolve() for p in paths if p],
+        paths += extra_inputs or []
+        return cls(output, unique_paths(paths),
                    {"openai": os.getenv("OPENAI_API_KEY", "").strip(), "google": google_key.strip()},
-                   {p: os.getenv(f"FLIN_{p.upper()}_MODEL") or CATALOG[p][0] for p in CATALOG})
+                   {p: os.getenv(f"FLIN_{p.upper()}_MODEL") or CATALOG[p][0] for p in CATALOG},
+                   output_roots=unique_paths(extra_outputs or []))
+
+    @property
+    def allowed_outputs(self):
+        return unique_paths([self.output, *self.output_roots])
+
+    @property
+    def allowed_reads(self):
+        return unique_paths([*self.input_roots, *self.allowed_outputs])
+
+    def output_for(self, request: ImageRequest) -> Path:
+        path = Path(request.output_directory).expanduser() if request.output_directory else self.output
+        if not path.is_absolute():
+            path = self.output / path
+        return confined_path(path, self.allowed_outputs, "Zielordner ist nicht zum Speichern freigegeben. In den Erweiterungseinstellungen unter Weitere Ausgabeordner hinzufügen.")
 
     def model_for(self, request: ImageRequest):
         model = request.model or self.defaults[request.provider]
@@ -85,6 +104,59 @@ class Settings:
         if not model.startswith(prefix):
             raise ImageError("Modell-ID passt nicht zum gewählten Anbieter.")
         return model
+
+
+def unique_paths(paths) -> list[Path]:
+    return list(dict.fromkeys(Path(p).expanduser().resolve() for p in paths if p))
+
+
+def confined_path(path: str | Path, roots: list[Path], message: str) -> Path:
+    try:
+        resolved = Path(path).expanduser().resolve()
+    except (OSError, RuntimeError, ValueError):
+        raise ImageError("Ungültiger oder nicht erreichbarer Bildpfad.") from None
+    if not any(resolved.is_relative_to(root.resolve()) for root in roots):
+        raise ImageError(message)
+    return resolved
+
+
+def list_folders(settings: Settings) -> dict:
+    def describe(path):
+        return {"name": path.name, "path": str(path), "available": path.is_dir()}
+    return {"input_directories": [describe(p) for p in settings.input_roots],
+            "output_directories": [describe(p) for p in settings.allowed_outputs],
+            "default_output_directory": str(settings.output),
+            "note": "Unterordner sind eingeschlossen. Weitere Ordner in den Erweiterungseinstellungen auswählen und den Server neu starten. OneDrive-Dateien müssen lokal verfügbar sein."}
+
+
+def list_images(directory: str | None, settings: Settings, offset: int = 0, limit: int = 100) -> dict:
+    if offset < 0 or not 1 <= limit <= 200:
+        raise ImageError("offset muss mindestens 0 sein; limit muss zwischen 1 und 200 liegen.")
+    root = confined_path(directory or settings.input_roots[0], settings.allowed_reads,
+                         "Ordner ist nicht freigegeben. In den Erweiterungseinstellungen als weiteren Referenzordner hinzufügen.")
+    try:
+        entries = []
+        with os.scandir(root) as scan:
+            for index, entry in enumerate(scan):
+                if index >= 10000:
+                    raise ImageError("Ordner enthält zu viele Einträge. Bitte einen kleineren Unterordner auswählen.")
+                if entry.name.startswith('.'):
+                    continue
+                try:
+                    target = confined_path(entry.path, settings.allowed_reads, "Nicht freigegeben")
+                    kind = "directory" if target.is_dir() else "image"
+                    if kind == "image" and (not target.is_file() or target.suffix.lower() not in {".png", ".jpg", ".jpeg", ".webp"}):
+                        continue
+                except (ImageError, OSError):
+                    continue
+                entries.append({"name": entry.name, "path": str(target), "type": kind})
+    except OSError:
+        raise ImageError("Bildordner ist nicht erreichbar. Pfad und Zugriffsrechte prüfen; OneDrive-Ordner zuerst lokal verfügbar machen.") from None
+    entries.sort(key=lambda item: (item["type"] != "directory", item["name"].casefold(), item["path"]))
+    end = offset + limit
+    return {"directory": str(root), "entries": entries[offset:end], "total": len(entries),
+            "next_offset": end if end < len(entries) else None,
+            "note": "Bilddateien anhand ihrer Endung gelistet; Inhalte werden erst beim Lesen oder Bearbeiten geprüft."}
 
 
 def inspect_image(data: bytes, max_bytes: int = MAX_IMAGE) -> tuple[str, int, int]:
@@ -107,15 +179,13 @@ def inspect_image(data: bytes, max_bytes: int = MAX_IMAGE) -> tuple[str, int, in
 
 
 def read_reference(path: str, settings: Settings, *, max_bytes: int = MAX_IMAGE) -> tuple[bytes, str]:
-    resolved = Path(path).expanduser().resolve()
-    roots = [*settings.input_roots, settings.output.resolve()]
-    if not any(resolved.is_relative_to(root.resolve()) for root in roots):
-        raise ImageError("Referenzbild liegt ausserhalb der freigegebenen Bildordner.")
+    resolved = confined_path(path, settings.allowed_reads,
+                             "Referenzbild liegt ausserhalb der freigegebenen Bildordner. Den Ordner in den Erweiterungseinstellungen als weiteren Referenzordner hinzufügen und den Server neu starten.")
     try:
         with resolved.open("rb") as handle:
             data = handle.read(max_bytes + 1)
     except OSError:
-        raise ImageError("Referenzbild kann nicht gelesen werden.") from None
+        raise ImageError("Referenzbild kann nicht gelesen werden. Pfad und Zugriffsrechte prüfen; OneDrive-Datei zuerst lokal herunterladen.") from None
     mime, _, _ = inspect_image(data, max_bytes)
     return data, mime
 
@@ -226,13 +296,18 @@ class Service:
         if sum(len(data) for data, _ in refs) > 25 * 1024 * 1024:
             raise ImageError("Referenzbilder dürfen zusammen höchstens 25 MiB gross sein.")
         # Verify the destination is writable before incurring provider costs.
-        self.settings.output.mkdir(parents=True, exist_ok=True, mode=0o700)
+        output = self.settings.output_for(request)
+        output.mkdir(parents=True, exist_ok=True, mode=0o700)
+        # Creating a directory alone does not prove an existing directory is writable.
+        import tempfile
+        with tempfile.TemporaryFile(dir=output):
+            pass
         return model, refs
 
     async def run(self, request: ImageRequest):
         model, refs = self.preflight(request)
         job_id = uuid.uuid4().hex
-        folder = self.settings.output / job_id
+        folder = self.settings.output_for(request) / job_id
         folder.mkdir(mode=0o700)
         try:
             async with httpx.AsyncClient(timeout=httpx.Timeout(self.settings.timeout, connect=15),

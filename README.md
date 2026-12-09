@@ -1,4 +1,4 @@
-# flin Image MCP · 0.3.0
+# flin Image MCP · 0.4.0
 
 Installierbare Erweiterung für Claude Desktop: Bilder mit OpenAI und Google erzeugen, bearbeiten und Modelle vergleichen.
 
@@ -8,9 +8,9 @@ Installierbare Erweiterung für Claude Desktop: Bilder mit OpenAI und Google erz
 
 ## Installation in Claude Desktop
 
-1. Die Datei `flin-image-mcp-v0.3.0.mcpb` mit Claude Desktop öffnen und installieren.
+1. Die Datei `flin-image-mcp-v0.4.0.mcpb` mit Claude Desktop öffnen und installieren.
 2. OpenAI- und/oder Google-API-Key in den Erweiterungseinstellungen einfügen.
-3. Bildordner auswählen, speichern und die Erweiterung aktivieren.
+3. Standardordner auswählen. Unter **Weitere Referenzordner** und **Weitere Ausgabeordner** bei Bedarf mehrere Ordner hinzufügen, speichern und die Erweiterung aktivieren.
 
 Claude richtet Python und Abhängigkeiten automatisch ein. Ein Anbieter genügt. Kein Terminal und keine manuelle JSON-Konfiguration nötig. Internetzugang bei jedem Serverstart für die Update-Prüfung erforderlich. Benötigt eine aktuelle Claude-Desktop-Version mit MCPB-0.4-/UV-Unterstützung.
 
@@ -55,6 +55,8 @@ Weitere Modell-IDs derselben Familien können explizit angegeben werden. Der Ser
 | `generate_image` | Ein Bildgenerierungsauftrag; mit Referenzbildern wird die Bearbeitungs-API verwendet |
 | `edit_image` | Ein oder mehrere Referenzbilder bearbeiten oder kombinieren |
 | `compare_images` | Gemeinsamen Prompt mit 2–4 ausdrücklich gewählten Modellen ausführen; ein kostenpflichtiger Auftrag pro Auswahl |
+| `list_image_folders` | Freigegebene Ordner mit Namen, Pfaden und lokaler Verfügbarkeit anzeigen |
+| `list_reference_images` | Bilder und Unterordner durchsuchen; seitenweise, ohne Upload oder Anbieteraufruf |
 | `read_image` | Vorschau einer lokalen Bilddatei aus einem freigegebenen Ordner anzeigen |
 
 Beispiele im Chat:
@@ -65,6 +67,25 @@ Beispiele im Chat:
 - «Bearbeite dieses Bild mit Google: [absoluter Bildpfad]. Verändere nur den Hintergrund.»
 
 Exakte Tool-Aufrufe stehen in `examples/requests.json`. `generate_image` und `edit_image` nehmen ein Objekt namens `request` entgegen. Bei `compare_images` überschreibt `prompt` die Prompts in `selections`.
+
+## Mehrere Bildordner verwenden
+
+Ab Installer **0.4.0** kannst du zusätzlich zum bisherigen Standardordner mehrere Referenz- und Ausgabeordner über die Ordnerauswahl hinzufügen. Bestehende Standardordner und API-Key-Felder behalten ihre Einstellungsnamen. Für die neuen Auswahlfelder ist einmal der neue Installer nötig; Serverupdates allein ergänzen die Claude-Oberfläche nicht.
+
+- **Weitere Referenzordner:** zum Beispiel Character Sheets, Produktbilder und Markenmaterial. Alle Unterordner sind eingeschlossen. Ein Projektordner als Freigabe genügt für seine Unterordner.
+- **Weitere Ausgabeordner:** zusätzliche Speicherziele. Referenzordner sind dadurch nicht automatisch als Speicherziele freigegeben.
+- **Im Chat:** «Zeige meine Bildordner», «Welche Bilder liegen in Character Sheets?» oder «Verwende das Profilbild aus Character Sheets und speichere im Ausgabeordner unter LinkedIn/Dezember.» Claude verwendet dafür `list_image_folders` und `list_reference_images`.
+- **Pro Auftrag:** `request.output_directory` wählt einen freigegebenen Ausgabeordner oder einen Unterordner. Relative Pfade beziehen sich auf das Standardziel. Ohne Angabe bleibt das Standardziel erhalten. Jeder Auftrag erhält dort weiterhin einen eigenen Unterordner.
+
+Ordnerpfade werden einzeln übergeben. Leerzeichen, Umlaute, eckige Klammern und plattformspezifische Listentrennzeichen bleiben Teil des Pfads. Bei OneDrive müssen Ordner und Dateien auf dem Computer des MCP-Servers verfügbar sein. Das Auflisten prüft Dateiendungen; das Lesen und Bearbeiten prüft zusätzlich die Bilddaten. Nicht erreichbare Ordner werden als solche angezeigt.
+
+Nach Änderungen an den Freigaben speichern und die Erweiterung neu starten. Der Server kann seine eigenen Ordnerrechte nicht im Chat erweitern. Pfade ausserhalb der freigegebenen Ordner sowie dorthin führende Symlinks werden abgewiesen. Ein unzulässiges oder nicht beschreibbares Ausgabeziel wird vor dem Anbieteraufruf erkannt, auch bei Modellvergleichen.
+
+CLI-Beispiel mit zusätzlichen Ordnern (jede Auswahl ein eigenes Argument):
+
+```bash
+flin-image-mcp serve --input-directories '/path/Character Sheets' '/path/Brand Assets' --output-directories '/path/Project Exports'
+```
 
 ## Referenzbilder und Ausgabe
 
@@ -98,7 +119,7 @@ Umgebungsvariablen haben Vorrang. Optionale Variablen können auch in der genann
 
 ## API-Verhalten und Grenzen
 
-- OpenAI: Image API, Generations als JSON, Edits als Multipart. Optionen: `size`, `quality`, `background`. Rasterausgabe; SVG/GIF und Masken sind in Version 0.3.0 nicht implementiert.
+- OpenAI: Image API, Generations als JSON, Edits als Multipart. Optionen: `size`, `quality`, `background`. Rasterausgabe; SVG/GIF und Masken sind in Version 0.4.0 nicht implementiert.
 - Spezielle Nano-Banana-3-Aufgaben wie Layer-Zerlegung, SVG und direktes Upscaling sind noch nicht als eigene Optionen implementiert.
 - Google: Gemini Interactions API mit Revision `2026-05-20`, `store=false`. Optionen: `aspect_ratio`, `resolution`; Nano Banana 3 zusätzlich `8K` und `background` (`auto`, `opaque`, `transparent`). Ausgabe ausschliesslich aus finalen `model_output`-Blöcken. Google-Cloud-Vertex-AI-Authentifizierung ist nicht enthalten.
 - Anbieterfremde Optionen werden abgewiesen, damit keine gewünschte Einstellung stillschweigend verloren geht.
@@ -114,7 +135,7 @@ Umgebungsvariablen haben Vorrang. Optionale Variablen können auch in der genann
 PYTHONPATH=src python -m unittest discover -s tests -v
 ```
 
-Prüfsuite unter Python 3.12: 20 automatisierte Tests mit simulierten HTTP-Antworten, einschliesslich echtem MCP-stdio-Handshake, Tool-Schemata, Generierung, Multipart-Bearbeitung, Google-Referenzen, Teilfehlern beim Vergleich, Schlüsselprüfung, Datei-/Symlink-Grenzen, Bildvalidierung und Fehlern ohne automatische Wiederholung.
+Prüfsuite unter Python 3.12: 27 automatisierte Tests mit simulierten HTTP-Antworten, einschliesslich echtem MCP-stdio-Handshake, Tool-Schemata, Generierung, Multipart-Bearbeitung, Google-Referenzen, Teilfehlern beim Vergleich, Schlüsselprüfung, Datei-/Symlink-Grenzen, Bildvalidierung und Fehlern ohne automatische Wiederholung.
 
 **Noch nicht live mit den Anbietern getestet:** In der Entwicklungsumgebung waren keine API-Keys vorhanden. Nach der Einrichtung zunächst je einen kleinen Bildauftrag senden und Original sowie Metadaten prüfen. Modellzugriff, aktuelle Anbieterlimits und Bildqualität werden erst dabei bestätigt.
 
@@ -141,4 +162,4 @@ Die Quellen dokumentieren APIs und Modelle. Ihre Verfügbarkeit im persönlichen
 - `releases/`: früherer Installer 0.2.0 (ohne automatische Updates).
 - `INSTALLATION.md`: Einrichtung für Anwender:innen.
 
-Für Entwickler:innen: `uv sync --frozen`, anschliessend `uv run python -m unittest discover -s tests -v`. Den Installer mit `npx @anthropic-ai/mcpb@2.1.2 pack . bundle/flin-image-mcp-v0.3.0.mcpb` bauen. Neue Installer liegen als GitHub-Release-Assets vor; `releases/` enthält den bisherigen Installer 0.2.0.
+Für Entwickler:innen: `uv sync --frozen`, anschliessend `uv run python -m unittest discover -s tests -v`. Den Installer mit `npx @anthropic-ai/mcpb@2.1.2 pack . bundle/flin-image-mcp-v0.4.0.mcpb` bauen. Neue Installer liegen als GitHub-Release-Assets vor; `releases/` enthält den bisherigen Installer 0.2.0.
