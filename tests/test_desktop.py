@@ -12,6 +12,13 @@ from flin_image_mcp.core import Settings
 
 
 class DesktopConfigurationTests(unittest.TestCase):
+    def setUp(self):
+        # Credential tests clear the environment. Windows resolves the home
+        # directory through USERPROFILE, so preserve its already resolved value.
+        home = patch.object(Path, "home", return_value=Path.home())
+        home.start()
+        self.addCleanup(home.stop)
+
     def test_cleared_keys_do_not_load_legacy_credentials(self):
         with tempfile.TemporaryDirectory() as folder:
             legacy = Path(folder) / "keys.env"
@@ -26,8 +33,8 @@ class DesktopConfigurationTests(unittest.TestCase):
 
     def test_single_folder_picker_preserves_path_separator(self):
         with tempfile.TemporaryDirectory() as folder:
-            # A directory chooser produces one path, even if its name contains a colon.
-            selected = str(Path(folder) / "Bilder: Kunden")
+            # A directory chooser produces one path, even with a path-list separator.
+            selected = str(Path(folder) / f"Bilder{os.pathsep} Kunden")
             with patch.dict(os.environ, {"FLIN_IMAGE_INPUT_DIR": selected}, clear=True):
                 settings = Settings.from_env()
             self.assertEqual(settings.input_roots, [Path(selected).resolve()])
